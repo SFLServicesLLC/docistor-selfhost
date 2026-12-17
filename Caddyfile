@@ -1,0 +1,7 @@
+# HTTPS in front of Docistor (compose profile "tls"). With a public DNS name Caddy gets a
+# Let's Encrypt certificate on its own. On an internal network set CADDY_TLS=internal in .env
+# (Caddy's own CA; install its root on clients) or replace this with your own certificate.
+{$DOCISTOR_HOST} {
+	{$CADDY_TLS_LINE}
+	reverse_proxy docistor:8080
+}

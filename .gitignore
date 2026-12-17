@@ -1,0 +1,3 @@
+# Your settings and license stay on your server
+.env
+license/*.lic

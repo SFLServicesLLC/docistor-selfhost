@@ -1,0 +1,112 @@
+# Docistor on your own server. Read INSTALL.md first; settings are in .env (copy .env.example).
+#
+#   docker compose up -d     # what runs is chosen by COMPOSE_PROFILES in .env:
+#                            #   sqlserver  the bundled SQL Server (leave it out to use your own: DATABASE_CONNECTION)
+#                            #   tls        Caddy for HTTPS on 443 (leave it out behind your own proxy: port 8080)
+
+name: docistor
+
+services:
+  sqlserver:
+    # Built here from sqlserver/Dockerfile (SQL Server 2022 + Full-Text Search); not published.
+    # Only with the "sqlserver" profile; with your own SQL Server, leave it out of COMPOSE_PROFILES.
+    profiles: ["sqlserver"]
+    build: ./sqlserver
+    image: docistor-sqlserver:2022
+    restart: unless-stopped
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: ${MSSQL_PID:-Express}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-}
+    volumes:
+      - sqldata:/var/opt/mssql
+      # Docistor's nightly database backup is written here by SQL Server and picked up by Docistor.
+      - ${BACKUP_PATH:-backups}:/backups
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
+  docistor:
+    image: ${DOCISTOR_IMAGE:-ghcr.io/sflservicesllc/docistor}:${DOCISTOR_VERSION:-latest}
+    restart: unless-stopped
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+        required: false # not started with your own SQL Server
+      clamav:
+        condition: service_started # uploads wait in quarantine until it has its signatures
+    ports:
+      - "${DOCISTOR_HTTP_PORT:-8080}:8080"
+    environment:
+      # Your own SQL Server: DATABASE_CONNECTION. Blank: the bundled one, with MSSQL_SA_PASSWORD (docker/entrypoint.sh).
+      DATABASE_CONNECTION: ${DATABASE_CONNECTION:-}
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-}
+      Identity__Mode: ${IDENTITY_MODE:-SlingBuiltAuth}
+      Oidc__Authority: ${OIDC_AUTHORITY:?Set OIDC_AUTHORITY in .env}
+      Oidc__ClientId: ${OIDC_CLIENT_ID:?Set OIDC_CLIENT_ID in .env}
+      Oidc__ClientSecret: ${OIDC_CLIENT_SECRET:?Set OIDC_CLIENT_SECRET in .env}
+      Oidc__ConsoleUrl: ${OIDC_CONSOLE_URL:-https://app.slingbuilt.com}
+      Identity__RoleClaim: ${IDENTITY_ROLE_CLAIM:-roles}
+      Identity__Roles__Admin: ${IDENTITY_ADMIN_VALUES:-Admin}
+      Identity__Roles__Editor: ${IDENTITY_EDITOR_VALUES:-Editor}
+      Identity__Roles__Reader: ${IDENTITY_READER_VALUES:-Reader}
+      Grok__ApiKey: ${GROK_API_KEY:-}
+      Grok__Model: ${GROK_MODEL:-grok-4.7}
+      Documents__MaxUploadMb: ${MAX_UPLOAD_MB:-50}
+      # Every upload is virus-scanned before it is read or downloadable. Off: SCANNING_MODE=Off.
+      Scanning__Mode: ${SCANNING_MODE:-ClamAv}
+      Scanning__ClamAv__Host: clamav
+      # Nightly backups (files, keys, license; and the database when it's the bundled one). Defaults
+      # only: a SiteAdmin can change them under Backups, including a copy to S3-compatible storage.
+      Backup__Enabled: ${BACKUP_ENABLED:-1}
+      Backup__Folder: /backups
+      Backup__Database: ${BACKUP_DATABASE:-1}
+      # Where SQL Server writes its .bak, as SQL Server sees the backup folder: /backups for the bundled one.
+      Backup__SqlFolder: ${BACKUP_SQL_FOLDER:-/backups}
+      Backup__Hour: ${BACKUP_HOUR:-2}
+      Backup__KeepDays: ${BACKUP_KEEP_DAYS:-30}
+    volumes:
+      - files:/data/files
+      - keys:/data/keys
+      - ./license:/data/license
+      - branding:/data/branding
+      - ${BACKUP_PATH:-backups}:/backups
+
+  clamav:
+    # Virus scanner. Downloads signatures at start (a few minutes) and keeps them updated; needs ~2 GB RAM.
+    image: clamav/clamav:stable
+    restart: unless-stopped
+    environment:
+      CLAMD_CONF_StreamMaxLength: ${MAX_UPLOAD_MB:-50}M
+      CLAMD_CONF_MaxFileSize: ${MAX_UPLOAD_MB:-50}M
+    volumes:
+      - clamav-db:/var/lib/clamav
+
+  caddy:
+    profiles: ["tls"]
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - docistor
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOCISTOR_HOST: ${DOCISTOR_HOST:?Set DOCISTOR_HOST in .env for the tls profile}
+      # "tls internal", or nothing at all: a bare "tls" line stops Caddy from starting.
+      CADDY_TLS_LINE: ${CADDY_TLS:+tls ${CADDY_TLS}}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  sqldata:
+  backups:
+  branding:
+  files:
+  keys:
+  caddy-data:
+  clamav-db:
