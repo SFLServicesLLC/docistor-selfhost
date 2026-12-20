@@ -13,7 +13,8 @@ own hardware with Docker. Your documents and database stay on your server.
 ## You need
 
 - **A Linux server** (x86-64) with Docker Engine and the Compose plugin.
-  - Recommended: 4 cores, 8 GB RAM and 50 GB disk, plus room for your documents.
+  - Recommended: 4 cores, 8 GB RAM and 50 GB disk, plus room for your documents. For more than about 10,000
+    documents, plan for 12 GB RAM or more: search data is kept in memory, very roughly 1 GB for 20,000 average documents.
   - Windows Server with Docker (Linux containers) also works.
 - **Your Docistor license file** (`docistor.lic`) from SFL Services (step 1).
 - **Internet access during install** to pull the Docistor image from `ghcr.io/sflservicesllc/docistor` (no login needed) and to build the SQL Server image.
@@ -152,6 +153,10 @@ search for a word in it.
 **Limits.** A new install allows 10 GB of documents, 5,000 documents, and 30 questions a minute per person. An
 Admin can change these, and how long question history and the activity log are kept, under **Limits and
 retention**.
+
+**Large imports.** Uploading and reading are separate steps. **Documents** shows how many files are still being read and
+how many can be searched; questions leave out the rest until then. Reading carries on after you close the page, at very
+roughly 10 average documents a minute on 4 cores, so thousands of files can take hours.
 
 ### Using your own SQL Server
 
