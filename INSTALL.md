@@ -150,9 +150,9 @@ Then open `https://<DOCISTOR_HOST>` and sign in.
 Open **License** in the menu to see who it's licensed to and when it ends, then upload a document and
 search for a word in it.
 
-**Limits.** A new install allows 10 GB of documents, 5,000 documents, and 30 questions a minute per person. An
-Admin can change these, and how long question history and the activity log are kept, under **Limits and
-retention**.
+**Limits.** A new install allows 10 GB of documents, 5,000 documents, files up to `MAX_UPLOAD_MB` (50 MB unless you
+change it), and 30 questions a minute per person. An Admin can change these, and how long question history and the
+activity log are kept, under **Limits and retention**. The largest file there can't go above `MAX_UPLOAD_MB` (below).
 
 **Large imports.** Uploading and reading are separate steps. **Documents** shows how many files are still being read and
 how many can be searched; questions leave out the rest until then. Reading carries on after you close the page, at very
@@ -253,7 +253,7 @@ All settings live in `.env`, next to `compose.yaml`. After changing `.env`, appl
 | `IDENTITY_READER_VALUES` | `Reader` | `Oidc` only: claim values that mean Reader |
 | `GROK_API_KEY` | blank | API key for AI answers. Blank: search only |
 | `GROK_MODEL` | set in `.env.example` | AI model used for answers |
-| `MAX_UPLOAD_MB` | `50` | Largest upload, in MB. Also sets the virus scanner's size limit |
+| `MAX_UPLOAD_MB` | `50` | The most **Largest file** on **Limits and retention** can be set to, in MB, up to 500. Also sets the virus scanner's size limit. Until an Admin saves **Largest file**, it follows this. To allow bigger files, raise this and run `docker compose up -d` |
 | `SCANNING_MODE` | `ClamAv` | `ClamAv`: scan every upload. `Off`: no scanning (not recommended) |
 | `BACKUP_ENABLED` | `1` | Nightly backups on (`1`) or off (`0`) |
 | `BACKUP_PATH` | `backups` | Where backups go: a Docker volume named `backups`, or a folder on the server such as `/mnt/nas/docistor` |
